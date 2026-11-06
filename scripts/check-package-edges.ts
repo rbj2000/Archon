@@ -44,7 +44,7 @@ export const PACKAGE_LAYERING: Layering = {
   'script-api': { runtime: [], test: ['paths'] },
   'chat-contract': { runtime: ['provider-contract'] },
   'plugin-manifest': { runtime: ['chat-contract', 'paths', 'provider-contract'] },
-  git: { runtime: ['paths'] },
+  git: { runtime: ['paths', 'provider-contract'] },
   forge: { runtime: ['paths'] },
   providers: { runtime: ['paths', 'provider-contract'] },
   workflows: {
