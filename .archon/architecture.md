@@ -13,7 +13,7 @@ A map of the code as it is, where it is going, and the boundaries that hold whil
 | `script-api` | The `archon:script` module a workflow script imports and its checked declaration; the author-facing SDK entry | none | `paths` |
 | `chat-contract` | `ChatPlugin`, the chat plugin wire | `provider-contract` | |
 | `plugin-manifest` | Plugin manifest schema for the `provider`, `chat`, `forge` and `workflow-pack` kinds, install receipts | `chat-contract`, `paths`, `provider-contract` | |
-| `git` | Git operations | `paths` | |
+| `git` | Git operations | `paths`, `provider-contract` | |
 | `forge` | Forge seam: discovery, dispatch and conformance for forge plugins | `paths` | |
 | `providers` | Claude and Codex, Pi (maintained, though it sits under `community/`), the bundled community providers OpenCode and Copilot, the provider registry | `paths`, `provider-contract` | |
 | `workflows` | The engine: loading, validation, DAG execution, durable pauses, attention queue, store contract, file store | `forge`, `git`, `paths`, `plugin-manifest`, `provider-contract`, `script-api` | `providers` |

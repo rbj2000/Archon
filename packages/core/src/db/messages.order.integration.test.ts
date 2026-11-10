@@ -6,6 +6,9 @@
 import { afterAll, describe, test, expect, mock } from 'bun:test';
 
 mock.module('@archon/paths', () => ({
+  readFileInside: mock(() => {
+    throw new Error('readFileInside is not mocked in this test');
+  }),
   createLogger: () => ({
     info() {},
     warn() {},

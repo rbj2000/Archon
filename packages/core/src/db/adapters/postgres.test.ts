@@ -42,6 +42,9 @@ mock.module('pg', () => ({
 
 // ---- also mock @archon/paths so logger calls don't blow up ----------------
 mock.module('@archon/paths', () => ({
+  readFileInside: mock(() => {
+    throw new Error('readFileInside is not mocked in this test');
+  }),
   createLogger: () => ({
     info: () => {},
     warn: () => {},
