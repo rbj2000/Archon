@@ -30,7 +30,8 @@ import {
   writeFile,
 } from 'fs/promises';
 import { dirname, isAbsolute, join, posix, relative, resolve, sep } from 'path';
-import { execFileAsync } from '@archon/git';
+import { execFileAsync, runIsolatedGit } from '@archon/git';
+import { isAgentIsolationEnabled } from '@archon/provider-contract';
 
 export type ViewEntry =
   | { kind: 'file'; oid: string; mode: string; repo: string; real?: string }
@@ -90,9 +91,41 @@ async function lsTree(
   });
 }
 
+/** Splits `git cat-file --batch` output into blob bytes by object id. */
+function parseBatch(data: Buffer): Map<string, Buffer> {
+  const blobs = new Map<string, Buffer>();
+  let at = 0;
+  while (at < data.length) {
+    const end = data.indexOf(0x0a, at);
+    const [oid, type, size] = data.subarray(at, end).toString('utf8').split(' ');
+    if (type === 'missing' || size === undefined) throw new Error(`git object ${oid} is missing`);
+    const start = end + 1;
+    blobs.set(oid, data.subarray(start, start + Number(size)));
+    at = start + Number(size) + 1;
+  }
+  return blobs;
+}
+
+/** Bound on the batch output under isolation, where the output is buffered whole. */
+const ISOLATED_BATCH_MAX_BUFFER = 256 * 1024 * 1024;
+
 /** The bytes of each blob in `repo`, through one `git cat-file --batch`. */
-export function readBlobs(repo: string, oids: readonly string[]): Promise<Map<string, Buffer>> {
-  if (oids.length === 0) return Promise.resolve(new Map());
+export async function readBlobs(
+  repo: string,
+  oids: readonly string[]
+): Promise<Map<string, Buffer>> {
+  if (oids.length === 0) return new Map();
+  const input = `${oids.join('\n')}\n`;
+  // Under isolation `repo` may be a tree the agent can write; runIsolatedGit runs git there as the
+  // agent user and without the server's environment, as every other git call does.
+  if (isAgentIsolationEnabled()) {
+    const { stdout } = await runIsolatedGit(['-C', repo, 'cat-file', '--batch'], {
+      env: { GIT_OPTIONAL_LOCKS: '0' },
+      input,
+      maxBuffer: ISOLATED_BATCH_MAX_BUFFER,
+    });
+    return parseBatch(stdout);
+  }
   return new Promise((done, fail) => {
     const child = spawn('git', ['-C', repo, 'cat-file', '--batch'], {
       env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' },
@@ -108,23 +141,13 @@ export function readBlobs(repo: string, oids: readonly string[]): Promise<Map<st
         fail(new Error(`git cat-file failed: ${Buffer.concat(err).toString('utf8')}`));
         return;
       }
-      const data = Buffer.concat(out);
-      const blobs = new Map<string, Buffer>();
-      let at = 0;
-      while (at < data.length) {
-        const end = data.indexOf(0x0a, at);
-        const [oid, type, size] = data.subarray(at, end).toString('utf8').split(' ');
-        if (type === 'missing' || size === undefined) {
-          fail(new Error(`git object ${oid} is missing`));
-          return;
-        }
-        const start = end + 1;
-        blobs.set(oid, data.subarray(start, start + Number(size)));
-        at = start + Number(size) + 1;
+      try {
+        done(parseBatch(Buffer.concat(out)));
+      } catch (error) {
+        fail(error);
       }
-      done(blobs);
     });
-    child.stdin.end(`${oids.join('\n')}\n`);
+    child.stdin.end(input);
   });
 }
 

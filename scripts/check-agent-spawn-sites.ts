@@ -16,6 +16,11 @@ const OPERATOR = 'Operator-run command or operator-installed program, not workfl
 const REFUSED = 'Refuses to execute node code when isolation is on';
 const NOT_REGISTERED = 'Its provider is not registered when isolation is on';
 const OWNER = 'Starts or inspects Archon processes owned by the server user';
+const INSIDE_NODE = "Runs inside a script node's process, which is already wrapped";
+const HOST_CLI =
+  "Runs Archon's own CLI as the server: plugins come from the trusted plugins directory and its git goes through execFileAsync";
+const TEST_PRELOAD = 'Test preload named in bunfig.toml; production never loads it';
+const ISOLATED_GIT = 'Git through runIsolatedGit when isolation is on';
 
 /** The only list of these files. A stale entry fails, so it cannot outlive its reason. */
 export const AGENT_SPAWN_LEDGER: Readonly<Record<string, string>> = {
@@ -27,8 +32,6 @@ export const AGENT_SPAWN_LEDGER: Readonly<Record<string, string>> = {
   'packages/cli/src/commands/setup-github.ts': OPERATOR,
   'packages/cli/src/commands/setup-provider-auth.ts': OPERATOR,
   'packages/cli/src/commands/setup-spawn.ts': OPERATOR,
-  'packages/cli/src/commands/trigger.ts': OWNER,
-  'packages/cli/src/commands/version.ts': GIT,
   'packages/cli/src/commands/workflow-detach.ts': OWNER,
   'packages/cli/src/triggers/native-schedule.ts': OPERATOR,
   'packages/cli/src/utils/detached-resume-receipt.ts': OWNER,
@@ -39,13 +42,21 @@ export const AGENT_SPAWN_LEDGER: Readonly<Record<string, string>> = {
   'packages/core/src/handlers/commands/worktree.ts': GIT,
   'packages/core/src/providers/inspect-provider-plugin.ts': OPERATOR,
   'packages/core/src/providers/process-provider.ts': WRAPPED,
+  'packages/core/src/services/cleanup/merge-verdict.ts': GIT,
   'packages/core/src/services/cleanup/run-lock.ts': GIT,
+  'packages/core/src/services/cleanup/run-worktree.ts': GIT,
   'packages/core/src/services/registration-remote.ts': GIT,
   'packages/core/src/utils/github-graphql.ts': OPERATOR,
   'packages/core/src/workflows/branch-launch-source.ts': GIT,
+  'packages/core/src/workflows/definition-source.ts': GIT,
+  'packages/core/src/workflows/ended-checkout.ts': GIT,
+  'packages/core/src/workflows/item-landing.ts': GIT,
+  'packages/core/src/workflows/resource-start-lanes.ts': GIT,
   'packages/forge/src/credentials.ts': OPERATOR,
   'packages/forge/src/plugin-process.ts': OPERATOR,
+  'packages/forge/src/test-warmup.ts': TEST_PRELOAD,
   'packages/git/src/agent-git.ts': WRAPPED,
+  'packages/git/src/archon-commit.ts': GIT,
   'packages/git/src/branch.ts': GIT,
   'packages/git/src/exec.ts': GIT,
   'packages/git/src/registration-trust.ts': GIT,
@@ -54,10 +65,12 @@ export const AGENT_SPAWN_LEDGER: Readonly<Record<string, string>> = {
   'packages/git/src/worktree.ts': GIT,
   'packages/isolation/src/container/docker-exec.ts': OWNER,
   'packages/isolation/src/pr-state.ts': GIT,
+  'packages/isolation/src/providers/worktree/adopt.ts': GIT,
   'packages/isolation/src/providers/worktree/branches.ts': GIT,
   'packages/isolation/src/providers/worktree/create.ts': GIT,
   'packages/isolation/src/providers/worktree/destroy.ts': GIT,
   'packages/isolation/src/providers/worktree/setup-lock.ts': GIT,
+  'packages/isolation/src/worktree-link.ts': GIT,
   'packages/paths/src/plugin-process.ts': OWNER,
   'packages/paths/src/windows-process-identity.ts': OWNER,
   'packages/providers/src/claude/container-spawn.ts': INSIDE_PLUGIN,
@@ -68,14 +81,18 @@ export const AGENT_SPAWN_LEDGER: Readonly<Record<string, string>> = {
   'packages/providers/src/community/copilot/binary-resolver.ts': NOT_REGISTERED,
   'packages/providers/src/community/opencode/runtime.ts': NOT_REGISTERED,
   'packages/providers/src/shared/binary-diagnostics.ts': INSIDE_PLUGIN,
+  'packages/script-api/src/module.ts': INSIDE_NODE,
   'packages/server/src/chat-host/supervisor.ts': OPERATOR,
   'packages/workflows/src/checkout-observation.ts': GIT,
   'packages/workflows/src/dag/checkout-guard.ts': GIT,
   'packages/workflows/src/detached-node-processes.ts': OWNER,
   'packages/workflows/src/dry-run/nodes/exec.ts': REFUSED,
   'packages/workflows/src/fixture-runner.ts': GIT,
+  'packages/workflows/src/run-forge-access.ts': HOST_CLI,
+  'packages/workflows/src/run-scratch.ts': GIT,
   'packages/workflows/src/subprocess.ts': WRAPPED,
   'packages/workflows/src/validator/scripts.ts': OWNER,
+  'packages/workflows/src/workflow-source/definition-views.ts': ISOLATED_GIT,
 };
 
 export function findSpawnSite(path: string, source: string): boolean {
@@ -126,7 +143,9 @@ function isProductionSource(path: string): boolean {
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
-    if (entry.name === 'node_modules' || entry.name === 'dist') return [];
+    // .tsbuild holds the declarations type-check emits, not source.
+    if (entry.name === 'node_modules' || entry.name === 'dist' || entry.name === '.tsbuild')
+      return [];
     const path = join(dir, entry.name);
     return entry.isDirectory() ? sourceFiles(path) : [path];
   });

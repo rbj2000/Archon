@@ -55,20 +55,26 @@ async function parseWrite(
   return { op: 'put', name, value, ifRevision };
 }
 
+/** What a node under isolation cannot do: it has a snapshot and an outbox, not the store. */
+function refuseUnderIsolation(parsed: ParsedStateArguments, options: StateCommandOptions): void {
+  if (options.install || options.project !== undefined)
+    throw new Error('Under agent isolation a node reaches only its own project');
+  if (parsed.command === 'log') throw new Error('state log is not available under agent isolation');
+  // The outbox carries no lease change; dropping the flag would let two nodes believe they hold it.
+  if (parsed.lease !== undefined)
+    throw new Error('--lease and --release-lease are not available under agent isolation');
+  // A claim and --held both depend on the live lease, which only the store can answer.
+  if (parsed.command === 'claim' || options.held)
+    throw new Error('state claim and --held are not available under agent isolation');
+}
+
 async function runCommand(
   exchangeDir: string,
   parsed: ParsedStateArguments,
   options: StateCommandOptions
 ): Promise<void> {
-  if (options.install || options.project !== undefined)
-    throw new Error('Under agent isolation a node reaches only its own project');
+  refuseUnderIsolation(parsed, options);
   const { command, name, prefix } = parsed;
-  if (command === 'log') throw new Error('state log is not available under agent isolation');
-  // The outbox carries no lease change; dropping the flag would let two nodes believe they hold it.
-  if (parsed.lease !== undefined)
-    throw new Error('--lease and --release-lease are not available under agent isolation');
-  if (command === 'claim' || options.held)
-    throw new Error('state claim and --held are not available under agent isolation');
   const snapshot = readSnapshot(exchangeDir);
   const scope = { kind: 'project', key: snapshot.projectKey };
 
